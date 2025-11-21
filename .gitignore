@@ -1,0 +1,6 @@
+# Ignore Python virtual environment
+venv/
+venv/*
+
+# Ignore specific wheel file
+torch-2.1.0+cpu-cp311-cp311-win_amd64.whl

@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NLP Q&A Project Demo</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        /* Style for the file input */
+        .file-input-label { cursor: pointer; }
+        .file-input-label:hover { background-color: #f3f4f6; }
+    </style>
+</head>
+<body class="bg-gray-100 flex items-center justify-center min-h-screen p-4">
+
+    <div class="bg-white p-6 sm:p-10 rounded-xl shadow-lg w-full max-w-3xl">
+        <div class="text-center">
+            <h1 class="text-2xl sm:text-3xl font-bold text-gray-800">Contextual Word Embeddings for Semantic Similarity Analysis</h1>
+            <p class="text-sm sm:text-base text-gray-600 mt-2">B.Tech CSE 5th Sem Project</p>
+        </div
+
+        <form id="qa-form" class="mt-8 space-y-6" novalidate>
+            <!-- Context (Paragraph) Input -->
+            <div>
+                <label for="context-input" class="block text-sm font-semibold text-gray-700 mb-2">
+                    Context / Paragraph
+                </label>
+                <textarea id="context-input" rows="8"
+                    class="w-full p-4 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 transition"
+                    placeholder="Paste the paragraph here..."></textarea>
+            </div>
+
+            <!-- OR Separator -->
+            <div class="relative flex items-center">
+                <div class="flex-grow border-t border-gray-300"></div>
+                <span class="flex-shrink mx-4 text-gray-500 font-semibold">OR</span>
+                <div class="flex-grow border-t border-gray-300"></div>
+            </div>
+
+            <!-- NEW: PDF File Upload Input -->
+            <div>
+                <label class="block text-sm font-semibold text-gray-700 mb-2">
+                    Upload a PDF
+                </label>
+                <label for="pdf-upload" class="file-input-label flex justify-center items-center w-full p-4 border-2 border-dashed border-gray-300 rounded-lg transition">
+                    <div class="text-center">
+                        <svg class="mx-auto h-10 w-10 text-gray-400" stroke="currentColor" fill="none" viewBox="0 0 48 48" aria-hidden="true">
+                            <path d="M28 8H12a4 4 0 00-4 4v20m32-12v8m0 0v8a4 4 0 01-4 4H12a4 4 0 01-4-4v-4m32-4l-3.172-3.172a4 4 0 00-5.656 0L28 28M8 32l9.172-9.172a4 4 0 015.656 0L28 28m0 0l4 4m4-24h8m-4-4v8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                        </svg>
+                        <span id="pdf-upload-text" class="mt-2 block text-sm text-gray-600">Click to upload a PDF file</span>
+                        <span id="pdf-file-name" class="block text-xs font-semibold text-blue-600"></span>
+                    </div>
+                </label>
+                <input id="pdf-upload" name="pdf_file" type="file" class="sr-only" accept=".pdf">
+            </div>
+
+            <!-- Question Input -->
+            <div>
+                <label for="question-input" class="block text-sm font-semibold text-gray-700 mb-2">
+                    Question
+                </label>
+                <input type="text" id="question-input"
+                    class="w-full p-4 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 transition"
+                    placeholder="Ask a question based on the context or PDF...">
+            </div>
+
+            <!-- Submit Button -->
+            <div>
+                <button type="submit" id="submit-button"
+                    class="w-full py-3 px-4 bg-blue-600 text-white font-semibold rounded-lg shadow-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-opacity-75 transition duration-200 ease-in-out">
+                    Analyze & Find Answer
+                </button>
+            </div>
+        </form>
+
+        <!-- Results Section -->
+        <div id="results-container" class="mt-8 pt-6 border-t border-gray-200">
+            <h2 class="text-xl sm:text-2xl font-semibold text-gray-800 mb-4">Analysis Result</h2>
+            <div id="answer-output" class="bg-gray-50 p-6 rounded-lg min-h-[100px] text-gray-700 text-base sm:text-lg leading-relaxed">
+                <p class="italic text-gray-500">Your answer will appear here...</p>
+            </div>
+            <p id="error-message" class="text-red-600 text-sm mt-2 font-medium"></p>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const qaForm = document.getElementById('qa-form');
+            const contextInput = document.getElementById('context-input');
+            const questionInput = document.getElementById('question-input');
+            const pdfUpload = document.getElementById('pdf-upload');
+            const pdfUploadText = document.getElementById('pdf-upload-text');
+            const pdfFileName = document.getElementById('pdf-file-name');
+            const submitButton = document.getElementById('submit-button');
+            const answerOutput = document.getElementById('answer-output');
+            const errorMessage = document.getElementById('error-message');
+
+            const API_ENDPOINT = 'http://127.0.0.1:5000/analyze';
+
+            // --- Event Listener for PDF file selection ---
+            pdfUpload.addEventListener('change', () => {
+                if (pdfUpload.files.length > 0) {
+                    const file = pdfUpload.files[0];
+                    pdfFileName.textContent = `Selected: ${file.name}`;
+                    pdfUploadText.textContent = 'Change PDF file';
+                    contextInput.disabled = true; // Disable textarea if a file is chosen
+                    contextInput.classList.add('bg-gray-200');
+                } else {
+                    pdfFileName.textContent = '';
+                    pdfUploadText.textContent = 'Click to upload a PDF file';
+                    contextInput.disabled = false;
+                    contextInput.classList.remove('bg-gray-200');
+                }
+            });
+            
+            // --- Handle the form submission ---
+            qaForm.addEventListener('submit', async (event) => {
+                event.preventDefault();
+                
+                errorMessage.textContent = '';
+                const question = questionInput.value.trim();
+                const context = contextInput.value.trim();
+                const pdfFile = pdfUpload.files[0];
+
+                // --- Input Validation ---
+                if (!question) {
+                    errorMessage.textContent = 'Please ask a question.';
+                    questionInput.focus();
+                    return;
+                }
+                if (!context && !pdfFile) {
+                    errorMessage.textContent = 'Please provide a context paragraph or upload a PDF.';
+                    contextInput.focus();
+                    return;
+                }
+
+                // --- Prepare data for sending to the backend ---
+                // We use FormData because it can handle both text and file uploads.
+                const formData = new FormData();
+                formData.append('question', question);
+                
+                if (pdfFile) {
+                    formData.append('pdf_file', pdfFile);
+                } else {
+                    formData.append('context', context);
+                }
+
+                // --- Show a loading state ---
+                submitButton.disabled = true;
+                submitButton.textContent = 'Analyzing...';
+                answerOutput.innerHTML = '<p class="italic text-gray-500">Sending to the model for analysis...</p>';
+
+                try {
+                    const response = await fetch(API_ENDPOINT, {
+                        method: 'POST',
+                        body: formData, // No 'Content-Type' header needed; browser sets it for FormData
+                    });
+
+                    const data = await response.json();
+
+                    if (!response.ok) {
+                        // Display server-side errors
+                        throw new Error(data.error || `Server responded with status: ${response.status}`);
+                    }
+                    
+                    if (data.answer) {
+                        const confidence = data.score ? (data.score * 100).toFixed(1) : 0;
+                        answerOutput.innerHTML = `
+                            <p>${data.answer}</p>
+                            <p class="text-sm text-gray-500 mt-4">
+                                Model Confidence: <strong class="font-semibold">${confidence}%</strong>
+                            </p>
+                        `;
+                    } else {
+                        answerOutput.innerHTML = `<p class="italic text-gray-500">The model could not find an answer in the provided text.</p>`;
+                    }
+
+                } catch (error) {
+                    console.error('Error:', error);
+                    errorMessage.textContent = `Error: ${error.message}. Is the Python server running?`;
+                    answerOutput.innerHTML = `<p class="italic text-red-500">Failed to get a response from the server.</p>`;
+                } finally {
+                    // Reset the button
+                    submitButton.disabled = false;
+                    submitButton.textContent = 'Analyze & Find Answer';
+                }
+            });
+        });
+    </script>
+</body>
+</html>
